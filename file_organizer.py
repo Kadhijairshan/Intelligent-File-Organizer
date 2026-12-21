@@ -1,126 +1,201 @@
-from pathlib import Path
-import shutil
 
-Organizer_file = Path(__file__).resolve()
+from pathlib import Path  # Imports Path so we can work with files and folders.
+import shutil  # Imports shutil so we can move files between folders.
 
-File_Categories = {
-    "Images": [".jpg", ".jpeg", ".png", ".gif", ".bmp", ".svg", ".webp", ".tiff"],
-    "Documents": [".pdf", ".doc", ".docx", ".txt", ".ppt", ".pptx", ".xls", ".xlsx", ".csv"],
-    "Videos": [".mp4", ".mkv", ".mov", ".avi", ".wmv", ".flv"],
-    "Audio": [".mp3", ".wav", ".aac", ".flac", ".ogg", ".m4a"],
+# Stores the file extensions that belong to each category.
+FILE_CATEGORIES = {
+    "Images": [".jpg", ".jpeg", ".png", ".gif", ".bmp", ".svg", ".webp"],
+    "Documents": [".pdf", ".doc", ".docx", ".txt", ".ppt", ".pptx", ".xls", ".xlsx"],
+    "Videos": [".mp4", ".mkv", ".mov", ".avi", ".wmv"],
+    "Audio": [".mp3", ".wav", ".aac", ".flac", ".ogg"],
     "Archives": [".zip", ".rar", ".7z", ".tar", ".gz"],
-    "Code": [".py", ".java", ".cpp", ".c", ".js", ".html", ".css", ".php", ".sql"]
+    "Code": [".py", ".java", ".html", ".css", ".js", ".cpp", ".c", ".sql"]
 }
 
-def get_file_category(file):
+# Finds the Python file currently running this program.
+ORGANIZER_FILE = Path(__file__).resolve()
 
+
+def get_file_category(file):
+    # Gets the file extension and converts it to lowercase.
     extension = file.suffix.lower()
 
-    for category, extensions in File_Categories.items():
+    # Checks every category and its list of extensions.
+    for category, extensions in FILE_CATEGORIES.items():
 
+        # Checks whether the file extension belongs to this category.
         if extension in extensions:
+
+            # Returns the matching category.
             return category
 
-        return "Others"
+    # Returns Others if the extension is not recognized.
+    return "Others"
+
 
 def get_unique_destination(destination):
+    # Checks whether a file with the same name already exists.
+    if not destination.exists():
 
-    new_destination = destination
+        # Returns the original destination if no conflict exists.
+        return destination
 
+    # Gets the filename without its extension.
+    name = destination.stem
+
+    # Gets the file extension.
+    extension = destination.suffix
+
+    # Gets the folder where the file should be placed.
+    folder = destination.parent
+
+    # Starts the alternative filename counter.
     counter = 1
 
-    while destination.exists():
-        file_name = destination.stem()
-        extension = destination.suffix()
-        folder = destination.parent()
+    # Repeats while a file with the new name already exists.
+    while True:
 
-        new_destination = folder/f"{file_name}_{counter}{extension}"
+        # Creates an alternative filename such as photo_1.jpg.
+        new_destination = folder / f"{name}_{counter}{extension}"
 
-        counter += 1a
-    return new_destination
+        # Checks whether the alternative filename is available.
+        if not new_destination.exists():
+
+            # Returns the available alternative destination.
+            return new_destination
+
+        # Increases the counter before trying another filename.
+        counter += 1
+
 
 def organize_files(folder_path):
+    # Converts the supplied folder path into a Path object.
+    folder = Path(folder_path).expanduser().resolve()
 
-    folder_path = Path(folder_path).expanduser().resolve()
-    
-    if not folder_path.exists():
-        print("Error: The selected folder does not exist.")
+    # Checks whether the folder exists.
+    if not folder.exists():
 
+        # Displays an error if the folder does not exist.
+        print("The specified folder does not exist.")
         return
 
-    if not folder_path.is_dir():
+    # Checks whether the selected path is actually a folder.
+    if not folder.is_dir():
 
-        print("Error: The selected path is not a folder.")
+        # Displays an error if the path is a file.
+        print("The specified path is not a folder.")
+        return
 
-        return 
+    # Gets the files directly inside the selected folder.
+    files = [item for item in folder.iterdir() if item.is_file()]
 
-    files = [file for file in folder_path.iterdir() if file.is_file()]
+    # Excludes the organizer program itself from being moved.
+    files = [item for item in files if item.resolve() != ORGANIZER_FILE]
 
-    planned_tasks = []
+    # Checks whether there are any files to organize.
+    if not files:
 
+        # Informs the user that the folder contains no eligible files.
+        print("No files found to organize.")
+        return
+
+    # Stores the planned file movements before making changes.
+    planned_moves = []
+
+    # Examines each file in the selected folder.
     for file in files:
 
-        if file.resolve() == Organizer_file:
-            continue
-
+        # Determines the category of the current file.
         category = get_file_category(file)
 
-        destination_folder = folder_path / category
+        # Creates the destination folder path.
+        destination_folder = folder / category
 
+        # Creates the destination path using the original filename.
         destination = destination_folder / file.name
 
+        # Finds an available filename if the destination already exists.
         destination = get_unique_destination(destination)
 
-        planned_tasks.append((file, destination))
+        # Stores the file, category and destination for later.
+        planned_moves.append((file, category, destination))
 
-    if not planned_tasks:
+    # Displays the files that are going to be moved.
+    print("\nFiles to be organized:")
 
-        print("No files available to organize.")    
-        
-        return
-    
-    print("\nFiles to be organized: ")
-    print("-" * 45)
+    # Displays each planned movement.
+    for file, category, destination in planned_moves:
 
-    for source, destination in planned_tasks:
+        # Shows the original filename and its destination category.
+        print(f"{file.name} -> {category}/{destination.name}")
 
-        print(f"{source.name} -> {destination.parent.name}/")
-
+    # Asks the user to confirm before moving any files.
     confirmation = input("\nDo you want to continue? (yes/no): ").strip().lower()
 
+    # Checks whether the user confirmed the operation.
     if confirmation not in ["yes", "y"]:
 
-        print("File organization cancelled.")
-
+        # Stops the operation if the user did not confirm.
+        print("Organization cancelled.")
         return
 
+    # Initializes the number of successfully moved files.
     moved_count = 0
 
+    # Initializes the number of files that could not be moved.
     skipped_count = 0
 
-    for source, destination in planned_tasks:
+    # Processes every planned file movement.
+    for file, category, destination in planned_moves:
 
         try:
 
-            destination.parent.mkdir(parents=True, exist_okay=True)
+            # Creates the category folder if it does not already exist.
+            destination.parent.mkdir(parents=True, exist_ok=True)
 
-            shutil.move(str(source), str(destination))
+            # Moves the file to its destination.
+            shutil.move(str(file), str(destination))
 
+            # Increases the successful movement count.
             moved_count += 1
 
-            print(f"Moved: {source.name}")
+            # Displays the successful movement.
+            print(f"Moved: {file.name} -> {category}")
 
         except OSError as error:
 
+            # Increases the skipped count if the file cannot be moved.
             skipped_count += 1
 
-            print(f"Could not move {source.name}: {error}")
+            # Displays the reason the file could not be moved.
+            print(f"Could not move {file.name}: {error}")
 
-    print("\nOrganization Summary")
-    print("-" * 45)
+    # Displays the final organization summary.
+    print("\nOrganization completed.")
 
-    print(f"Files moved: {moved_count}")
+    # Displays the number of successfully moved files.
+    print("Files moved:", moved_count)
 
-    print(f"Files skipped: {skipped_count}")
+    # Displays the number of files that could not be moved.
+    print("Files skipped:", skipped_count)
 
-    print("Files organization completed.")              
+
+def main():
+    # Displays the application title.
+    print("Intelligent File Organizer")
+
+    # Asks the user to enter the folder path.
+    folder_path = input("\nEnter the folder path to organize: ").strip()
+
+    # Removes surrounding quotation marks if the user copies a quoted path.
+    folder_path = folder_path.strip('"').strip("'")
+
+    # Calls the function that organizes the selected folder.
+    organize_files(folder_path)
+
+
+# Checks whether this Python file is being run directly.
+if __name__ == "__main__":
+
+    # Starts the application.
+    main()
